@@ -4,7 +4,7 @@ import path             from 'path';
 export default defineConfig({
   // The automatic JSX runtime — the one Next.js compiles components with. Without
   // it a component that (rightly) does not import React fails here with "React is
-  // not defined" (/pi-test's ArrivalTracePanel, from the template).
+  // not defined" (SignInGate and /pi-test's ArrivalTracePanel, from the template).
   esbuild: { jsx: 'automatic' },
   test: {
     environment: 'happy-dom',
