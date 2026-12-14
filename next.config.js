@@ -40,23 +40,27 @@ const nextConfig = {
             value: [
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' sdk.minepi.com *.minepi.com",
-              // Named hosts only — never `https: wss:` (any host). tec_access_token is readable
-              // by script by decision (ADR-001), so this list is what keeps an injected script
-              // from posting it anywhere (TEC-AUDIT-0018). The browser reaches: its own BFF,
-              // the Pi SDK, sibling TEC apps, Sentry. Server-side calls are not limited by CSP.
-              // An app that calls another host from the browser adds it here, with its reason.
-              [
-                "connect-src 'self'",
-                'https://*.minepi.com https://minepi.com wss://*.minepi.com',             // Pi SDK
-                'https://*.tecosystem.app',                                               // Hub + sibling apps
-                'https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io', // Sentry
-              ].join(' '),
+              "connect-src 'self' https: wss:",
               "img-src 'self' data: blob: *.railway.app *.vercel.app",
               "style-src 'self' 'unsafe-inline'",
               "font-src 'self' data:",
               "frame-src 'self' sdk.minepi.com *.minepi.com",
               "worker-src 'self' blob:",
-              "frame-ancestors 'self' *.minepi.com minepi.com",
+              "frame-ancestors 'self' *.minepi.com minepi.com *.pinet.com pinet.com",
+            ].join('; '),
+          },
+          {
+            // The named connect-src list, tried WITHOUT blocking anything (the engineering audit,
+            // 21 Nov 2026). A named list enforced untried broke Pi sign-in in the Hub (TEC-AUDIT-0051):
+            // the Pi SDK reaches a host nobody could name. Every host this WOULD block is logged by
+            // /api/csp-report (host only). Enforce it — replace `'self' https: wss:` above — only after
+            // a Pi Browser sign-in and payment report nothing, in this app.
+            // socialchain.app is Pi's own host: Life's first reports (21 Nov 2026, a sign-in and a
+            // payment in Pi Browser) named it and nothing else.
+            key:   'Content-Security-Policy-Report-Only',
+            value: [
+              "connect-src 'self' https://minepi.com https://*.minepi.com https://socialchain.app https://*.socialchain.app",
+              'report-uri /api/csp-report',
             ].join('; '),
           },
         ],
