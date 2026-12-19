@@ -194,15 +194,17 @@ export const piSession = {
             authenticated = true;    // the current answer from Pi is a live session
             lastError     = null;
           }
-          writeTrace(SIGNIN_TRACE, { result: 'ok' });
+          // The trace shows the CURRENT handshake's outcome for /pi-test: a superseded
+          // warm-up that settles late must not overwrite it.
+          if (current) writeTrace(SIGNIN_TRACE, { result: 'ok' });
           // Pi did answer a handshake in this app — the visit counts either way (F3).
           announceSignedIn();
           // A superseded handshake reports the session as it stands now.
           return current || authenticated;
         })
         .catch((err: unknown) => {
-          writeTrace(SIGNIN_TRACE, { result: 'error', error: String((err as Error)?.message ?? err).slice(0, 200) });
           if (gen !== generation) return false;
+          writeTrace(SIGNIN_TRACE, { result: 'error', error: String((err as Error)?.message ?? err).slice(0, 200) });
           authenticated = false;
           piAccessToken = null;
           // Keep what Pi said. It is the only thing that separates "this app is
