@@ -4,7 +4,7 @@
 // gate). NBF Pro is a subscription (C-124 §Revenue: 25π/month): unlimited business
 // profiles, priority Zone verification, advanced analytics, team collaboration.
 // Keeps the ADR-007 dual-mode guard.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TEC_COLORS } from '@yasser172/tec-ui';
 import {
   isHubNavigation,
@@ -44,6 +44,12 @@ export default function NbfPro() {
   }, []);
 
   const [status, setStatus]   = useState<string>('');
+  // One payment at a time. The ref is set synchronously, so a second tap in the same
+  // tick is refused before any record exists (each record gets its own idempotency
+  // key at the BFF, so two taps would otherwise be two payments). `busy` disables the
+  // button for as long as this payment's own request runs.
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -54,6 +60,7 @@ export default function NbfPro() {
   }, []);
 
   const handleSubscribe = async () => {
+    if (inFlight.current) return;
     const { id, name, price } = NBF_PRO;
 
     // ── ADR-007 guard — ALWAYS before touching window.Pi ──
@@ -63,20 +70,27 @@ export default function NbfPro() {
     }
 
     // ── Mode 2: standalone Pi Browser payment ──
-    setStatus('Creating payment…');
-    const internalId = await createPaymentRecord(price, id, name);
-    if (!internalId) { setStatus('Could not start payment.'); return; }
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      setStatus('Creating payment…');
+      const internalId = await createPaymentRecord(price, id, name);
+      if (!internalId) { setStatus('Could not start payment.'); return; }
 
-    // Report each step. One label for the whole flow could not say which of
-    // the four waits a stuck payment was stuck in.
-    const result = await createU2APayment(
-      price, name, { item_id: id, plan: 'PRO' }, internalId, setStatus,
-    );
-    setStatus(
-      result.success ? `✅ Subscribed — txid ${result.txid}` :
-      result.status === 'cancelled' ? 'Payment cancelled.' :
-      `❌ ${result.message ?? 'Payment failed.'}`,
-    );
+      // Report each step. One label for the whole flow could not say which of
+      // the four waits a stuck payment was stuck in.
+      const result = await createU2APayment(
+        price, name, { item_id: id, plan: 'PRO' }, internalId, setStatus,
+      );
+      setStatus(
+        result.success ? `✅ Subscribed — txid ${result.txid}` :
+        result.status === 'cancelled' ? 'Payment cancelled.' :
+        `❌ ${result.message ?? 'Payment failed.'}`,
+      );
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   };
 
   if (isSubscribed) {
@@ -110,10 +124,12 @@ export default function NbfPro() {
       </p>
       <button
         onClick={handleSubscribe}
+        disabled={busy}
+        aria-busy={busy}
         style={{
           background: `linear-gradient(135deg, ${TEC_COLORS.gold}, ${TEC_COLORS.goldDark})`,
           color: '#0a0800', border: 'none', borderRadius: 10,
-          padding: '11px 20px', fontWeight: 700, cursor: 'pointer',
+          padding: '11px 20px', fontWeight: 700, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1,
         }}>
         Subscribe with Pi
       </button>
