@@ -14,8 +14,8 @@
 import { useEffect } from 'react';
 import { piSession } from '@/lib/pi/pi-session';
 import { selfSignIn } from '@/lib/pi/self-sign-in';
-import { looksLikePiBrowser } from '@/lib/pi/pi-browser';
 import { wasCounted, rememberCounted, currentUsername } from '@/lib/pi/counted-once';
+import { looksLikePiBrowser } from '@/lib/pi/pi-browser';
 
 export function PiWarmup() {
   useEffect(() => {
