@@ -82,7 +82,9 @@ export default function NbfPro() {
         price, name, { item_id: id, plan: 'PRO' }, internalId, setStatus,
       );
       setStatus(
-        result.success ? `✅ Subscribed — txid ${result.txid}` :
+        // Success is a COMPLETED Pi payment, as in the other apps' Pro cards: `success`
+        // alone is not enough to tell the member they are subscribed.
+        result.success && result.status === 'completed' ? `✅ Subscribed — txid ${result.txid}` :
         result.status === 'cancelled' ? 'Payment cancelled.' :
         `❌ ${result.message ?? 'Payment failed.'}`,
       );
