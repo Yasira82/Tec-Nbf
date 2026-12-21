@@ -12,7 +12,7 @@ const pay = vi.hoisted(() => ({
   isHubNavigation:      vi.fn(() => false),
   redirectToHubPayment: vi.fn(),
   createPaymentRecord:  vi.fn(async () => 'pay-1' as string | null),
-  createU2APayment:     vi.fn(async () => ({ success: true, txid: 'tx-1' }) as unknown),
+  createU2APayment:     vi.fn(async () => ({ status: 'completed', success: true, txid: 'tx-1' }) as unknown),
 }));
 vi.mock('@/lib/pi-payment', async (orig) => ({ ...(await orig<Record<string, unknown>>()), ...pay }));
 
@@ -50,8 +50,11 @@ describe('NbfPro: one payment per tap', () => {
     expect(pay.createPaymentRecord).toHaveBeenCalledTimes(1);
     expect(pay.createU2APayment).toHaveBeenCalledTimes(1);
     expect(btn.disabled).toBe(true);
-    await act(async () => { finish({ success: true, txid: 'tx-1' }); });
+    // A completed Pi payment is PaymentResult status 'completed'; the test now checks
+    // that it is reported as one, not only that the button came back.
+    await act(async () => { finish({ status: 'completed', success: true, txid: 'tx-1' }); });
     await flush();
+    expect(screen.getByText(/Subscribed — txid tx-1/)).toBeTruthy();
     expect(btn.disabled).toBe(false);
   });
 
@@ -73,5 +76,68 @@ describe('NbfPro: one payment per tap', () => {
     fireEvent.click(btn);
     await flush();
     expect(pay.createPaymentRecord).toHaveBeenCalledTimes(2);
+  });
+});
+
+/**
+ * Mode 1 (ADR-007, C-76): when this tab's Pi session is the Hub's, or there is no Pi SDK
+ * here, the Subscribe button hands the payment to the Hub and touches nothing else. No
+ * payment record is created here (the Hub creates its own), and Pi is never called.
+ */
+describe('NbfPro: Hub mode hands the payment to the Hub', () => {
+  const HUB_PARAMS = { amount: 25, itemId: 'nbf_pro_monthly', memo: 'NBF Pro (monthly)' };
+
+  function expectHubOnly(times = 1) {
+    expect(pay.redirectToHubPayment).toHaveBeenCalledTimes(times);
+    expect(pay.redirectToHubPayment).toHaveBeenCalledWith(HUB_PARAMS);
+    expect(pay.createPaymentRecord).not.toHaveBeenCalled();
+    expect(pay.createU2APayment).not.toHaveBeenCalled();
+  }
+
+  it('a Hub entry → the Hub payment, with this plan\'s amount, item and memo; no record, no Pi', async () => {
+    pay.isHubNavigation.mockReturnValue(true);
+    const btn = await mount();
+    fireEvent.click(btn);
+    await flush();
+    expectHubOnly();
+  });
+
+  it('a foreign Pi session (the Hub owns this tab\'s Pi) → the Hub payment', async () => {
+    (window as { __TEC_PI_FOREIGN_SESSION?: boolean }).__TEC_PI_FOREIGN_SESSION = true;
+    try {
+      const btn = await mount();
+      fireEvent.click(btn);
+      await flush();
+      expectHubOnly();
+    } finally {
+      delete (window as { __TEC_PI_FOREIGN_SESSION?: boolean }).__TEC_PI_FOREIGN_SESSION;
+    }
+  });
+
+  it('no Pi SDK in this tab → the Hub payment', async () => {
+    delete (window as { Pi?: unknown }).Pi;
+    const btn = await mount();
+    fireEvent.click(btn);
+    await flush();
+    expectHubOnly();
+  });
+
+  it('Pi not ready yet → the Hub payment, never a Pi call', async () => {
+    delete (window as { __TEC_PI_READY?: boolean }).__TEC_PI_READY;
+    const btn = await mount();
+    fireEvent.click(btn);
+    await flush();
+    expectHubOnly();
+  });
+
+  it('a Hub entry leaves the button usable: going to the Hub is not an in-flight payment here', async () => {
+    pay.isHubNavigation.mockReturnValue(true);
+    const btn = await mount();
+    fireEvent.click(btn);
+    await flush();
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    await flush();
+    expectHubOnly(2);
   });
 });
