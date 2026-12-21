@@ -79,6 +79,25 @@ describe('NbfPro: one payment per tap', () => {
   });
 });
 
+describe('NbfPro: success means a completed payment', () => {
+  it('a result that says success but is not status completed is not shown as Subscribed', async () => {
+    pay.createU2APayment.mockResolvedValueOnce({ success: true, txid: 'tx-1' });
+    const btn = await mount();
+    fireEvent.click(btn);
+    await flush();
+    expect(screen.queryByText(/Subscribed/)).toBeNull();
+    expect(screen.getByText(/❌/)).toBeTruthy();
+  });
+
+  it('a cancelled payment says so, and is not an error', async () => {
+    pay.createU2APayment.mockResolvedValueOnce({ status: 'cancelled', success: false });
+    const btn = await mount();
+    fireEvent.click(btn);
+    await flush();
+    expect(screen.getByText('Payment cancelled.')).toBeTruthy();
+  });
+});
+
 /**
  * Mode 1 (ADR-007, C-76): when this tab's Pi session is the Hub's, or there is no Pi SDK
  * here, the Subscribe button hands the payment to the Hub and touches nothing else. No
