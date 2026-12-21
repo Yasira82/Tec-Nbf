@@ -60,7 +60,10 @@ export default function NbfPro() {
     const { id, name, price } = NBF_PRO;
 
     // ── ADR-007 guard — ALWAYS before touching window.Pi ──
-    if (isHubNavigation() || !(window as { Pi?: unknown }).Pi || !piReady) {
+    // A tab whose Pi session is the Hub's cannot pay here: Pi would refuse it as a
+    // foreign session, after a payment record was already created. The Hub pays.
+    if (isHubNavigation() || (window as { __TEC_PI_FOREIGN_SESSION?: boolean }).__TEC_PI_FOREIGN_SESSION
+        || !(window as { Pi?: unknown }).Pi || !piReady) {
       redirectToHubPayment({ amount: price, itemId: id, memo: name });   // Mode 1
       return;
     }
