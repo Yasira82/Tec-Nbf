@@ -3,6 +3,7 @@ import {
   type BusinessProfile, type BusinessType, type BusinessStatus,
 } from './business';
 import { gatewayFetch } from '@/lib/gateway-fetch';
+import { gatewayCredentials, type VerifiedSession } from '@/lib/auth/verified-session';
 
 // Server-only NBF backend access (C-124). Talks to the real NBF module
 // (tec-identity-service) through the gateway. READS serve the caller's OWN
@@ -57,13 +58,15 @@ export interface ResolvedBusiness {
 }
 
 // The caller's OWN business — live backend first, curated sample as fallback.
-// `owner` is derived from the session by the BFF (never a client param, P6).
-export async function resolveOwnBusiness(owner: string | null): Promise<ResolvedBusiness> {
+// The owner is the signed session (never a client param, P6); it goes with their token, so
+// the service checks it too.
+export async function resolveOwnBusiness(who: VerifiedSession | null): Promise<ResolvedBusiness> {
+  const owner = who?.username;
   if (GW && owner) {
     try {
       const res = await gatewayFetch(
         `${GW}/api/identity/nbf/business/by-owner/${encodeURIComponent(owner)}`,
-        { headers: gwHeaders(), cache: 'no-store' },
+        { headers: { 'x-request-id': crypto.randomUUID(), ...gatewayCredentials(who) }, cache: 'no-store' },
       );
       if (res.ok) {
         const data = await res.json().catch(() => ({}));

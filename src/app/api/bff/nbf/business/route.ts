@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { TEMPLATES, LAUNCH_STEPS, type BusinessType } from '@/lib/nbf/business';
 import { resolveOwnBusiness, createBusinessBackend } from '@/lib/nbf/server';
+import { verifiedSession } from '@/lib/auth/verified-session';
 
 // TEC NBF — Business Foundation surface (C-124).
 //
@@ -23,21 +24,10 @@ const CreateSchema = z.object({
   tagline: z.string().trim().max(140).optional(),
 });
 
-// The caller's Pi username (business owner key) from the tec_user session cookie.
-function ownerFromSession(req: NextRequest): string | null {
-  try {
-    const raw = req.cookies.get('tec_user')?.value ?? '';
-    if (!raw) return null;
-    let u: Record<string, unknown>;
-    try { u = JSON.parse(raw); } catch { u = JSON.parse(decodeURIComponent(raw)); }
-    const owner = (u.piUsername ?? u.username ?? u.pi_username) as string | undefined;
-    return owner && owner.trim() ? owner.trim() : null;
-  } catch { return null; }
-}
-
+// The caller's Pi username (business owner key) from the signed session token.
 export async function GET(req: NextRequest) {
-  const owner = ownerFromSession(req);
-  const { business, source } = await resolveOwnBusiness(owner);
+  const who = await verifiedSession(req.cookies);
+  const { business, source } = await resolveOwnBusiness(who);
   return NextResponse.json(
     { source, business, templates: TEMPLATES, launchSteps: LAUNCH_STEPS },
     { headers: { 'Cache-Control': 'private, max-age=30' } },

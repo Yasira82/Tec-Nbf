@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { ACCESS_COOKIE } from '@/lib/session-refresh';
+import { SECRET, tokenFor } from './helpers/signed-in';
 
 // NBF write path (C-124) — establish + launch a business. These tests lock the
 // contract: the owner is NEVER sent in the body (derived from the forwarded JWT by
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   process.env.API_GATEWAY_URL = GW;
   process.env.INTERNAL_SECRET = 'secret';
+  process.env.JWT_SECRET = SECRET;
 });
 
 describe('businessFromBackend (row mapping)', () => {
@@ -74,11 +77,11 @@ describe('GET /api/bff/nbf/business', () => {
   it("serves the caller's OWN live business when the backend has one", async () => {
     global.fetch = vi.fn().mockResolvedValue(okJson({ data: { business: backendBusiness({ status: 'ACTIVE' }) } }));
     const { GET } = await import('@/app/api/bff/nbf/business/route');
-    const res  = await GET(makeReq({ method: 'GET', cookies: { tec_user: userCookie } }));
+    const res  = await GET(makeReq({ method: 'GET', cookies: { [ACCESS_COOKIE]: await tokenFor('pioneer') } }));
     const data = await res.json();
     expect(data.source).toBe('live');
     expect(data.business.status).toBe('ACTIVE');
-    // owner came from the session cookie → into the by-owner path (never a body param)
+    // owner came from the verified session → into the by-owner path (never a body param)
     const url = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
     expect(url).toContain('/business/by-owner/pioneer');
   });
